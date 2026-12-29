@@ -1,0 +1,44 @@
+"""Two-page evidence/limitations brief generated from real model and routing outputs."""
+from pathlib import Path
+import json, numpy as np
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+from matplotlib.backends.backend_pdf import PdfPages
+from matplotlib.patches import Patch
+from PIL import Image
+from pyproj import Transformer
+R=Path(__file__).resolve().parents[1];A=R/'app'/'data';O=R/'results';M=json.loads((O/'metrics.json').read_text());V=json.loads((O/'event_comparison.json').read_text());N=json.loads((O/'nasa'/'access_metrics.json').read_text());L=json.loads((O/'ml'/'access_metrics.json').read_text());B=json.loads((A/'basemap.json').read_text())['bounds'];meta=json.loads((A/'map_meta.json').read_text());p=Transformer.from_crs(4326,3857,always_xy=True)
+def ext(b):
+ x,y=p.transform(b[0][1],b[0][0]);xx,yy=p.transform(b[1][1],b[1][0]);return x,xx,y,yy
+plt.rcParams.update({'font.family':'DejaVu Sans','font.size':10,'axes.spines.top':False,'axes.spines.right':False})
+fig=plt.figure(figsize=(11.7,8.3),facecolor='#fcfbfa');fig.text(.06,.94,'Flood resilience and hospital access',fontsize=24,fontweight='bold',color='#21313c');fig.text(.06,.90,'Nooksack River basin, Washington  |  December 10, 2025  |  Research prototype',fontsize=12,color='#44515a');fig.text(.06,.86,'Two satellite-derived water maps expose uncertainty in modeled emergency access.',fontsize=11)
+for i,(name,color,title) in enumerate([('nasa','#2776b5','NASA OPERA water gain'),('ml','#b44196','Experimental ML water gain')]):
+ ax=fig.add_axes([.06+i*.46,.28,.42,.54]);ax.imshow(Image.open(A/'roads_basemap.png'),extent=ext(B));ax.imshow(Image.open(A/f'{name}_gain.png'),extent=ext(meta[name]['bounds']),alpha=.85);roads=json.loads((O/name/'exposed_roads.geojson').read_text());
+ for f in roads['features']:
+  xy=np.asarray(f['geometry']['coordinates']);x,y=p.transform(*xy.T);ax.plot(x,y,color='#a33a23',lw=.8)
+ h=json.loads((O/name/'hospitals.geojson').read_text());
+ for f in h['features']:
+  x,y=p.transform(*f['geometry']['coordinates']);ax.scatter(x,y,c='#414080',s=22,marker='+',lw=1.5)
+ ax.set_xlim(ext(meta['nasa']['bounds'])[:2]);ax.set_ylim(ext(meta['nasa']['bounds'])[2:]);ax.set_xticks([]);ax.set_yticks([]);ax.set_title(title,loc='left',fontsize=13,fontweight='bold');ax.legend(handles=[Patch(color=color,label='Water gain'),Patch(color='#a33a23',label='Exposed road')],loc='lower left',frameon=True,fontsize=8)
+fig.text(.06,.22,'159,898 residents · 2,235 populated Census blocks · 7 acute hospital destinations',fontsize=13,fontweight='bold');fig.text(.06,.175,'NASA-mask scenario: 64 newly unreachable, 307 with ≥5 min additional travel.\nML-mask scenario: 562 newly unreachable, 307 with ≥5 min additional travel. Bridges retained in both.',fontsize=11,linespacing=1.6);fig.text(.06,.055,'Sources: NASA OPERA, Sentinel-1 RTC, USGS, WA DOH, Census 2020, © OpenStreetMap contributors.\nModeled closures and travel times, not observed closures. Not for emergency navigation.',fontsize=9,color='#555');
+with PdfPages(O/'Flood_Resilience_Research_Brief.pdf') as pdf:
+ pdf.savefig(fig,bbox_inches=None);plt.close(fig)
+ fig=plt.figure(figsize=(11.7,8.3),facecolor='#fcfbfa');fig.text(.06,.94,'Validation and decision limits',fontsize=23,fontweight='bold',color='#21313c');fig.text(.06,.89,'Held-out events: 332 training chips, 30 validation chips (Spain), 84 test chips.',fontsize=11)
+ ax=fig.add_axes([.07,.57,.39,.25]);x=np.arange(2);vals=[M['test_events'][e]['rf']['iou'] for e in ['USA','Bolivia']];b=[M['test_events'][e]['vh_threshold']['iou'] for e in ['USA','Bolivia']];ax.bar(x-.19,vals,.36,color='#347a86',label='Random forest');ax.bar(x+.19,b,.36,color='#a9aaa1',label='VH threshold');ax.set_ylim(0,.8);ax.set_ylabel('Water IoU');ax.set_xticks(x,['USA','Bolivia']);ax.legend(frameon=False,fontsize=9);ax.set_title('Independent benchmark',loc='left',fontsize=12)
+ ax=fig.add_axes([.56,.57,.37,.25]);v=[N['scenario_nonbridge']['new_unreachable'],L['scenario_nonbridge']['new_unreachable']];ax.bar(['NASA mask','ML mask'],v,color=['#2776b5','#b44196']);ax.set_ylabel('Newly unreachable residents');ax.set_ylim(0,650);ax.set_title('Closure sensitivity (bridges retained)',loc='left',fontsize=12)
+ for i,n in enumerate(v):ax.text(i,n+12,str(n),ha='center',fontsize=10)
+ fig.text(.06,.51,'Washington transfer check',fontsize=13,fontweight='bold');fig.text(.06,.45,f"ML mapped {V['model_gain_km2']:.2f} km² of water gain and intersected {V['positive_map_overlap_fraction']*100:.1f}% of comparable NASA-positive pixels.\nNASA transparent pixels are not confirmed negatives; overlap is not field-validated IoU or time-matched accuracy.",fontsize=10,linespacing=1.5)
+ fig.text(.06,.39,'Before any agency operational pilot',fontsize=13,fontweight='bold');fig.text(.06,.19,'1. Confirm historical road closures and hospital emergency receiving capability.\n2. Validate against field high-water marks and independent masks with known negatives.\n3. Test additional geographic events, terrain conditions, rainfall regimes and sensor preprocessing.\n4. Improve road routing with traffic, turn restrictions, ferry and border connections.\n5. Report uncertainty and baseline unresolved routes (2,231 residents), not guaranteed access.',fontsize=11,linespacing=1.7)
+ fig.text(.06,.06,'Prepared as a portfolio research prototype. Current OSM roads simulated for a historical flood;\nCensus population at internal block points (2020). No live warning, evacuation or confirmed closure claims.',fontsize=9,color='#555');pdf.savefig(fig);plt.close(fig)
+ # Optional monitoring and event-timing addendum for the upgraded prototype.
+ if (A/'closure_validation.json').exists() and (A/'event_gauge_timing.json').exists():
+  import datetime as dt
+  from matplotlib.dates import DateFormatter
+  der=json.loads((A/'closure_validation.json').read_text());tim=json.loads((A/'event_gauge_timing.json').read_text());r=json.loads((A/'recent.json').read_text());fc=json.loads((A/'noaa_forecast.json').read_text());
+  fig=plt.figure(figsize=(11.7,8.3),facecolor='#fcfbfa');fig.text(.06,.94,'Timing, closure checks and live monitoring',fontsize=21,fontweight='bold',color='#21313c');fig.text(.06,.895,'The image predates the reported impacts. Compare timestamps before interpreting accuracy.',fontsize=11)
+  ax=fig.add_axes([.08,.56,.84,.26]);ts=[dt.datetime.fromisoformat(x['time']) for x in tim['points']];v=[x['value'] for x in tim['points']];ax.plot(ts,v,color='#278879',lw=1.7);ax.axhline(18,color='#a33a23',ls='--',lw=1,label='Ferndale minor flood stage (18 ft)');at=dt.datetime.fromisoformat(tim['acquisition_utc']);pk=dt.datetime.fromisoformat(tim['peak_in_window']['time']);ax.axvline(at,color='#b44196',lw=1,ls='--',label='ML image acquisition');ax.scatter([at,pk],[tim['nearest_to_acquisition']['value'],tim['peak_in_window']['value']],c=['#b44196','#278879'],s=28);ax.annotate('14.91 ft',xy=(at,14.91),xytext=(8,-20),textcoords='offset points',fontsize=9);ax.annotate('22.42 ft',xy=(pk,22.42),xytext=(-80,-18),textcoords='offset points',fontsize=9);ax.xaxis.set_major_formatter(DateFormatter('%b %d'));ax.set_ylabel('Gage height (ft)');ax.set_title('USGS Ferndale, Dec 8–14, 2025 (UTC)',loc='left',fontsize=12);ax.legend(loc='upper left',frameon=False,fontsize=8)
+  fig.text(.06,.49,'Historical road-report proximity check (not a precision/recall estimate)',fontsize=12,fontweight='bold');fig.text(.06,.43,f"{der['located_in_study_area']} of {der['sample_count']} reported impact locations were located inside the study area. Within 250 m of a modeled exposed segment:\nNASA: {der['nasa_within_250m']}; ML: {der['ml_within_250m']}. These are incomplete positive-only reports, mostly from after image collection.",fontsize=10,linespacing=1.5)
+  fig.text(.06,.36,'Current monitoring capability (dated Dec 29, 2026 UTC)',fontsize=12,fontweight='bold');fig.text(.06,.245,f"Latest experimental water-gain comparison: Dec 12 → Dec 24 UTC; {r['gain_km2']:.4f} km² detected;\n{r['valid_fraction']*100:.0f}% comparable pixel coverage. Water gain does not establish a new flood or closure. NOAA live station\nforecasts and flood-stage thresholds integrated for Ferndale and North Cedarville; Everson observed only.\nPublic NOAA forecast-inundation domain does not intersect this area, so no forecast road-closure map is claimed.",fontsize=10,linespacing=1.55)
+  fig.text(.06,.145,'Sources: USGS 12213100 continuous observations; NOAA NWPS (NKSW1, NRKW1, NREW1); Whatcom County\nDec 10/11 flood updates; Whatcom News Dec 10 road-closure report; current OSM road centerlines.\nThe NASA map label uses a local date; the ML acquisition is UTC. Exact temporal coincidence not established.',fontsize=9,color='#555',linespacing=1.5)
+  fig.text(.06,.06,'Research prototype; do not use for navigation, emergency response or public safety decisions.',fontsize=9,color='#555');pdf.savefig(fig);plt.close(fig)
