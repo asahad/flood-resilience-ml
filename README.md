@@ -1,6 +1,6 @@
 # Geospatial Machine Learning for Flood Mapping and Hospital Accessibility
 
-[Interactive demo](https://alhassansahad.com/assets/flood-resilience/index.html) · [Research brief](results/Flood_Resilience_Research_Brief.pdf)
+[Interactive demo](https://alhassansahad.com/assets/flood-resilience/index.html) · [Technical write-up](https://alhassansahad.com/2026/12/29/flood-resilience-ml.html) · [Research brief](results/Flood_Resilience_Research_Brief.pdf)
 
 Goal: connect satellite-derived flood extent with river gauges and modeled road disruptions to quantify possible changes in access to hospitals in Washington.
 
