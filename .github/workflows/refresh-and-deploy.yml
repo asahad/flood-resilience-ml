@@ -1,12 +1,17 @@
-name: Refresh monitoring data and deploy preview
+name: Refresh flood monitoring data
 on:
   workflow_dispatch:
   schedule:
     - cron: '19 */6 * * *'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/refresh-and-deploy.yml'
+      - 'src/**'
+      - 'requirements.txt'
+      - 'tests/**'
 permissions:
   contents: write
-  pages: write
-  id-token: write
 concurrency:
   group: flood-monitoring
   cancel-in-progress: false
@@ -42,17 +47,4 @@ jobs:
         run: |
           echo 'Hydrology refresh: ${{ steps.hydro.outcome }}' >> "$GITHUB_STEP_SUMMARY"
           echo 'Satellite refresh: ${{ steps.sat.outcome }}' >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: app
-  deploy:
-    needs: refresh
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy
-        id: deployment
-        uses: actions/deploy-pages@v4
+          if [ "${{ steps.hydro.outcome }}" = failure ] || [ "${{ steps.sat.outcome }}" = failure ]; then exit 1; fi
